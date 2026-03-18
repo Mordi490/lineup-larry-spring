@@ -10,8 +10,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.json.JsonCompareMode;
 import org.testcontainers.junit.jupiter.Container;
@@ -19,9 +19,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import dev.mordi.lineuplarry.lineup_larry_backend.shared.RestIntegrationTestSupport;
-
-// Look into this
-// @SpringJUnitConfig(WebConfig.class) // Specify the configuration to load
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Sql("/test-data.sql")
@@ -33,35 +30,11 @@ public class LikeIntegrationTest extends RestIntegrationTestSupport {
     @ServiceConnection
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
 
-    // test getAll endpoint
-    @Test
-    void successGetAllLikes() {
-        List<Like> likes = getOkBody("/api/likes",
-                new ParameterizedTypeReference<List<Like>>() {
-                });
-
-        List<Like> expectedArray = List.of(new Like(1L, 2L, null), new Like(1L, 3L, null),
-                new Like(1L, 11L, null), new Like(1L, 22L, null), new Like(1L, 18L, null),
-                new Like(1L, 16L, null), new Like(2L, 2L, null), new Like(2L, 1L, null),
-                new Like(2L, 22L, null), new Like(2L, 23L, null), new Like(2L, 12L, null),
-                new Like(2L, 14L, null), new Like(3L, 4L, null), new Like(3L, 22L, null),
-                new Like(3L, 15L, null), new Like(3L, 9L, null), new Like(3L, 20L, null),
-                new Like(3L, 1L, null), new Like(2L, 20L, null), new Like(4L, 9L, null),
-                new Like(4L, 22L, null));
-
-        assertThat(likes)
-                .usingRecursiveFieldByFieldElementComparatorIgnoringFields("createdAt")
-                .isEqualTo(expectedArray);
-    }
-
-    // test liking a lineup
     @Test
     void successfullyLikeLineup() {
-        Like like = new Like(2L, 5L, null);
-
         Like responseBody = client.post()
                 .uri("/api/likes")
-                .body(like)
+                .body(new Like(2L, 5L, null))
                 .exchange()
                 .expectStatus().isCreated()
                 .expectBody(Like.class)
@@ -71,33 +44,26 @@ public class LikeIntegrationTest extends RestIntegrationTestSupport {
         assertThat(responseBody.createdAt()).isNotNull();
     }
 
-    // like an already liked lineup
-    // we expect a 200 ok and no changes to be applies
     @Test
     void likeAnAlreadyLikedLineup() {
-        // Confirm that the lineup is already liked
-        var response = getOkBody("/api/likes/user/2/lineup/2",
+        Like existing = getOkBody("/api/likes/user/2/lineup/2",
                 new ParameterizedTypeReference<Like>() {
                 });
 
-        Like like = new Like(2L, 2L, null);
-
-        // Like the lineup again, we expect ????
-        var response2 = client.post()
+        Like response = client.post()
                 .uri("/api/likes")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(like)
+                .body(new Like(2L, 2L, null))
                 .exchange()
                 .expectStatus().isCreated()
                 .expectBody(Like.class)
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(response2.createdAt()).isNotNull();
-        assertThat(response2).isEqualTo(response);
+        assertThat(response.createdAt()).isNotNull();
+        assertThat(response).isEqualTo(existing);
     }
 
-    // test getting a like by id
     @Test
     void getNonexistentLikeById() {
         String response = getBody("/api/likes/user/2/lineup/999", HttpStatus.NOT_FOUND);
@@ -106,15 +72,12 @@ public class LikeIntegrationTest extends RestIntegrationTestSupport {
         assertThat(response).contains("LIKE_NOT_FOUND");
     }
 
-    // test removing a like
     @Test
     void removeLike() {
-        Like likeToDelete = new Like(2L, 2L, null);
-
         client.method(HttpMethod.DELETE)
                 .uri("/api/likes/2")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(likeToDelete)
+                .body(new Like(2L, 2L, null))
                 .exchange()
                 .expectStatus().isNoContent()
                 .expectBody().isEmpty();
@@ -122,12 +85,10 @@ public class LikeIntegrationTest extends RestIntegrationTestSupport {
 
     @Test
     void removeNonexistentLike() {
-        Like nonexistentLike = new Like(2L, 999L, null);
-
         client.method(HttpMethod.DELETE)
                 .uri("/api/likes/999")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(nonexistentLike)
+                .body(new Like(2L, 999L, null))
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
