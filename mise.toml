@@ -30,6 +30,10 @@ run = "./mvnw clean verify"
 description = "Build package artifact"
 run = "./mvnw package"
 
+[tasks.sbom]
+description = "Generate CycloneDX SBOM"
+run = "./mvnw cyclonedx:makeBom"
+
 [tasks.install]
 description = "Clean build and install to local Maven repo"
 run = "./mvnw clean install"
