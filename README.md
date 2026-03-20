@@ -80,12 +80,32 @@ mise run clean-test
 mise run clean
 mise run build
 mise run package
+mise run sbom
 mise run install
 mise run generate-sources
 mise run ci
 mise run format
 mise run format-check
 ```
+
+## SBOM
+
+Generate a CycloneDX SBOM with:
+
+```bash
+mise run sbom
+```
+
+Maven equivalent:
+
+```bash
+./mvnw cyclonedx:makeBom
+```
+
+Output files are written to:
+
+- `target/bom.json`
+- `target/bom.xml`
 
 ## API Docs
 
