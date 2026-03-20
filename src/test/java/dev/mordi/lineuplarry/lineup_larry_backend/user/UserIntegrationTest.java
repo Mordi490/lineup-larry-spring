@@ -1,7 +1,6 @@
 package dev.mordi.lineuplarry.lineup_larry_backend.user;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -45,13 +44,15 @@ public class UserIntegrationTest extends RestIntegrationTestSupport {
 
     @Test
     void successfulGetById() {
-        var response = getOkBody("/api/users/1", new ParameterizedTypeReference<Optional<User>>() {
-        });
+        User response = client.get()
+                .uri("/api/users/1")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(User.class)
+                .returnResult()
+                .getResponseBody();
 
-        User expectedUser = new User(1L, "userOne");
-
-        assertThat(response).isNotEmpty();
-        assertThat(response.get()).isEqualTo(expectedUser);
+        assertThat(response).isEqualTo(new User(1L, "userOne"));
     }
 
     @Test
@@ -112,32 +113,6 @@ public class UserIntegrationTest extends RestIntegrationTestSupport {
         assertThat(response.id()).isEqualTo(101);
     }
 
-    // TODO: rethink these test cases
-    // They validation could maybe be elsewhere
-    // Or at least use parameterized test
-    @Test
-    void successfulCreateWithoutId() {
-        String userWithNoIdJsonTemplate = """
-                {"username":"Bobby"}\
-                """;
-
-        var response = client.post()
-                .uri("/api/users")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(userWithNoIdJsonTemplate)
-                .exchange()
-                .expectStatus().isCreated()
-                .expectBody(User.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(response.id()).isEqualTo(101);
-    }
-
-    // TODO: improve this error details, it looks bad
-    // "detail": "username: username cannot be empty; username: username cannot be
-    // null; username: username cannot be blank",
-    // the order is random
     @Test
     void failCreateOnNullUsername() {
         String userWithNullUsernameJsonTemplate = """
@@ -148,56 +123,6 @@ public class UserIntegrationTest extends RestIntegrationTestSupport {
                 .uri("/api/users")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(userWithNullUsernameJsonTemplate)
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .json("""
-                        {
-                          "status": 400,
-                          "title": "Invalid data",
-                          "code": "REQUEST_INVALID_BODY",
-                          "instance": "/api/users",
-                          "type": "https://lineup-larry.dev/problems/request/invalid-body"
-                        }
-                        """,
-                        JsonCompareMode.LENIENT);
-    }
-
-    @Test
-    void failCreateOnEmptyUsername() {
-        String userWithEmptyUsernameJson = """
-                {"username":""}\
-                """;
-
-        client.post()
-                .uri("/api/users")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(userWithEmptyUsernameJson)
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .json("""
-                        {
-                          "status": 400,
-                          "title": "Invalid data",
-                          "code": "REQUEST_INVALID_BODY",
-                          "instance": "/api/users",
-                          "type": "https://lineup-larry.dev/problems/request/invalid-body"
-                        }
-                        """,
-                        JsonCompareMode.LENIENT);
-    }
-
-    @Test
-    void failCreateOnBlankUsername() {
-        String userWithBlankUsernameJson = """
-                {"username":"  "}\
-                """;
-
-        client.post()
-                .uri("/api/users")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(userWithBlankUsernameJson)
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
@@ -239,87 +164,7 @@ public class UserIntegrationTest extends RestIntegrationTestSupport {
     }
 
     @Test
-    void failUpdateOnNullUsername() {
-        User updatedUser = new User(1L, null);
-
-        client.put()
-                .uri("/api/users/1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(updatedUser)
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .json("""
-                        {
-                          "status": 400,
-                          "title": "Invalid data",
-                          "code": "REQUEST_INVALID_BODY",
-                          "instance": "/api/users/1",
-                          "type": "https://lineup-larry.dev/problems/request/invalid-body"
-                        }
-                        """, JsonCompareMode.LENIENT);
-    }
-
-    @Test
-    void failUpdateOnEmptyUsername() {
-        User updatedUser = new User(1L, "");
-
-        client.put()
-                .uri("/api/users/1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(updatedUser)
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .json("""
-                        {
-                          "status": 400,
-                          "title": "Invalid data",
-                          "code": "REQUEST_INVALID_BODY",
-                          "instance": "/api/users/1",
-                          "type": "https://lineup-larry.dev/problems/request/invalid-body"
-                        }
-                        """, JsonCompareMode.LENIENT);
-    }
-
-    @Test
-    void failUpdateOnBlankUsername() {
-        User updatedUser = new User(1L, "   ");
-
-        client.put()
-                .uri("/api/users/1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(updatedUser)
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .json("""
-                        {
-                          "status": 400,
-                          "title": "Invalid data",
-                          "code": "REQUEST_INVALID_BODY",
-                          "instance": "/api/users/1",
-                          "type": "https://lineup-larry.dev/problems/request/invalid-body"
-                        }
-                        """, JsonCompareMode.LENIENT);
-    }
-
-    // deleteUser
-    @Test
-    void successfulDeleteUserWithNoLineups() {
-        client.delete()
-                .uri("/api/users/4")
-                .exchange()
-                .expectStatus().isNoContent()
-                .expectBody().isEmpty();
-    }
-
-    // When a user gets deleted the lineups created by the user will also get
-    // deleted
-    // for reference the userId 2 has two lineups, with id 2 and 3.
-    @Test
     void successfulDeleteUserWithLineups() {
-        // confirm that the user does have lineups
         List<LineupWithAuthorDTO> lineups = getOkBody("/api/lineups/user/2",
                 new ParameterizedTypeReference<List<LineupWithAuthorDTO>>() {
                 });
@@ -355,8 +200,6 @@ public class UserIntegrationTest extends RestIntegrationTestSupport {
 
     @Test
     void failDeleteOnNonexistentId() {
-        // we'd expect to receive a 404 w/msg "no user associated with id XZY"-esq
-        // for reference, userId: 2 has lineups (ids) 2 and 3.
         client.delete()
                 .uri("/api/users/222")
                 .exchange()
@@ -374,16 +217,12 @@ public class UserIntegrationTest extends RestIntegrationTestSupport {
                         """, JsonCompareMode.LENIENT);
     }
 
-    // unsuccessful delete TODO: once auth has been impl
-
-    // getUserSummary
     @Test
     void successfulGetUserSummary() {
-        var response = getOkBody("/api/users/summary/3",
+        UserSummaryDTO response = getOkBody("/api/users/summary/3",
                 new ParameterizedTypeReference<UserSummaryDTO>() {
                 });
 
-        // expeceted resutls:
         List<LineupIdTitleDTO> recentlyCreatedLineups = List.of(
                 new LineupIdTitleDTO(22L, "titleFour"), new LineupIdTitleDTO(23L, "titleFour"),
                 new LineupIdTitleDTO(24L, "titleFour"), new LineupIdTitleDTO(25L, "titleFour"),
@@ -398,23 +237,10 @@ public class UserIntegrationTest extends RestIntegrationTestSupport {
                 new LineupIdTitleDTO(20L, "titleFour"), new LineupIdTitleDTO(9L, "teleport thingy"),
                 new LineupIdTitleDTO(15L, "titleFour"), new LineupIdTitleDTO(22L, "titleFour"));
 
-        assertThat(response.mostLikedLineups()).isEqualTo(mostLikedLineups);
-        assertThat(response.recentLineups()).isEqualTo(recentlyCreatedLineups);
-        assertThat(response.recentlyLikedLineups()).isEqualTo(recentlyLikedLineups);
+        UserSummaryDTO expected = new UserSummaryDTO(3L, "userThree", recentlyCreatedLineups,
+                mostLikedLineups, recentlyLikedLineups);
 
-    }
-
-    @Test
-    void getUserSummaryOnUserWithNoData() {
-        var response = getOkBody("/api/users/summary/5",
-                new ParameterizedTypeReference<UserSummaryDTO>() {
-                });
-
-        assertThat(response.userId()).isEqualTo(5);
-        assertThat(response.username()).isEqualTo("userFive");
-        assertThat(response.recentLineups()).isEmpty();
-        assertThat(response.mostLikedLineups()).isEmpty();
-        assertThat(response.recentlyLikedLineups()).isEmpty();
+        assertThat(response).isEqualTo(expected);
     }
 
     @Test

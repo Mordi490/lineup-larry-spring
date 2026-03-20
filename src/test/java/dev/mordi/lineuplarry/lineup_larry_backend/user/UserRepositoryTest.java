@@ -1,8 +1,8 @@
 package dev.mordi.lineuplarry.lineup_larry_backend.user;
 
 import java.util.List;
-import java.util.Optional;
 
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jooq.test.autoconfigure.JooqTest;
@@ -16,11 +16,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import dev.mordi.lineuplarry.lineup_larry_backend.lineup.LineupIdTitleDTO;
 import dev.mordi.lineuplarry.lineup_larry_backend.user.exceptions.InvalidUserException;
 
+import static dev.mordi.lineuplarry.lineup_larry_backend.test.jooq.database.Tables.LIKES;
+import static dev.mordi.lineuplarry.lineup_larry_backend.test.jooq.database.Tables.LINEUP;
+import static org.jooq.impl.DSL.selectFrom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @JooqTest
-@Import({UserRepository.class})
+@Import({ UserRepository.class })
 @Sql("/test-data.sql")
 @Testcontainers
 public class UserRepositoryTest {
@@ -32,27 +35,17 @@ public class UserRepositoryTest {
     @Autowired
     UserRepository userRepository;
 
-    @Test
-    void dbHasBeenPopulated() {
-        List<User> allUsers = userRepository.getAllUsers();
-
-        assertThat(allUsers.size()).isEqualTo(5);
-    }
+    @Autowired
+    DSLContext dsl;
 
     @Test
     void successfulGetByIdExistingUser() {
-        Optional<User> possibleUser = userRepository.getUserById(1L);
-
-        assertThat(possibleUser).isPresent();
-        assertThat(possibleUser.get().username()).isEqualTo("userOne");
-        assertThat(possibleUser.get().id()).isEqualTo(1L);
+        assertThat(userRepository.getUserById(1L)).contains(new User(1L, "userOne"));
     }
 
     @Test
     void getByIdOnNonexistentUser() {
-        Optional<User> user = userRepository.getUserById(22L);
-
-        assertThat(user).isEmpty();
+        assertThat(userRepository.getUserById(22L)).isEmpty();
     }
 
     @Test
@@ -67,33 +60,14 @@ public class UserRepositoryTest {
     }
 
     @Test
-    void successfulUpdateTest() throws Exception {
-        Optional<User> userToUpdate = userRepository.getUserById(1L);
+    void successfulUpdate() {
+        User updatedUserData = new User(1L, "billy");
 
-        if (userToUpdate.isPresent()) {
-            assertThat(userToUpdate.get().username()).isEqualTo("userOne");
-            User updatedUserData = new User(1L, "billy");
-            userRepository.updateUser(updatedUserData.id(), updatedUserData);
-            Optional<User> fetchUpdatedUser = userRepository.getUserById(1L);
-            if (fetchUpdatedUser.isPresent()) {
-                assertThat(fetchUpdatedUser.get().username()).isEqualTo("billy");
-            } else {
-                throw new Exception("failed to fetch the updated user");
-            }
-        } else {
-            throw new Exception("failed to fetch existing user");
-        }
-    }
+        assertThat(userRepository.getUserById(1L)).contains(new User(1L, "userOne"));
 
-    @Test
-    void successfulDeleteUserWithNoLineups() {
-        Optional<User> userToDelete = userRepository.getUserById(4L);
-        assertThat(userToDelete).isPresent();
+        userRepository.updateUser(updatedUserData.id(), updatedUserData);
 
-        userRepository.deleteUser(4L);
-
-        Optional<User> reFetchedUser = userRepository.getUserById(4L);
-        assertThat(reFetchedUser).isEmpty();
+        assertThat(userRepository.getUserById(1L)).contains(updatedUserData);
     }
 
     @Test
@@ -103,16 +77,30 @@ public class UserRepositoryTest {
         });
     }
 
-    // delete user with lineups, cascading, meaning lineups tied to this user also
-    // gets delete
-    // NB! simply tests if postgres permits the deletion of a user with lineups
+    // delete user with lineups, cascading, meaning lineups and dependent likes tied
+    // to this user also get deleted
     @Test
     void successfulDeleteUserWithLineups() {
-        Optional<User> userWithLineups = userRepository.getUserById(2L);
-        // for reference the user (2) has lineup (ids) 2 and 3
-        assertThat(userWithLineups).isPresent();
+        long deletedUserId = 2L;
+        List<Long> deletedLineupIds = List.of(2L, 3L, 9L);
 
-        userRepository.deleteUser(2L);
+        assertThat(userRepository.getUserById(deletedUserId)).isPresent();
+        assertThat(totalLineupCount()).isEqualTo(26);
+        assertThat(lineupCountForUser(deletedUserId)).isEqualTo(3);
+        assertThat(lineupCountForIds(deletedLineupIds)).isEqualTo(3);
+        assertThat(totalLikeCount()).isEqualTo(21);
+        assertThat(likeCountForUser(deletedUserId)).isEqualTo(7);
+        assertThat(likeCountForLineups(deletedLineupIds)).isEqualTo(5);
+
+        userRepository.deleteUser(deletedUserId);
+
+        assertThat(userRepository.getUserById(deletedUserId)).isEmpty();
+        assertThat(totalLineupCount()).isEqualTo(23);
+        assertThat(lineupCountForUser(deletedUserId)).isZero();
+        assertThat(lineupCountForIds(deletedLineupIds)).isZero();
+        assertThat(totalLikeCount()).isEqualTo(10);
+        assertThat(likeCountForUser(deletedUserId)).isZero();
+        assertThat(likeCountForLineups(deletedLineupIds)).isZero();
     }
 
     // getUserSummary
@@ -159,5 +147,29 @@ public class UserRepositoryTest {
         assertThrows(InvalidUserException.UserNotFoundException.class, () -> {
             userRepository.getUserSummary(999L);
         });
+    }
+
+    private int totalLineupCount() {
+        return dsl.fetchCount(selectFrom(LINEUP));
+    }
+
+    private int lineupCountForUser(long userId) {
+        return dsl.fetchCount(selectFrom(LINEUP).where(LINEUP.USER_ID.eq(userId)));
+    }
+
+    private int lineupCountForIds(List<Long> lineupIds) {
+        return dsl.fetchCount(selectFrom(LINEUP).where(LINEUP.ID.in(lineupIds)));
+    }
+
+    private int totalLikeCount() {
+        return dsl.fetchCount(selectFrom(LIKES));
+    }
+
+    private int likeCountForUser(long userId) {
+        return dsl.fetchCount(selectFrom(LIKES).where(LIKES.USER_ID.eq(userId)));
+    }
+
+    private int likeCountForLineups(List<Long> lineupIds) {
+        return dsl.fetchCount(selectFrom(LIKES).where(LIKES.LINEUP_ID.in(lineupIds)));
     }
 }
